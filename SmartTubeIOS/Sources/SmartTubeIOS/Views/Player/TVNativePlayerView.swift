@@ -536,11 +536,10 @@ private struct TVNativeRelatedView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 40) {
                         ForEach(vm.relatedVideos) { video in
-                            VideoCardView(video: video, compact: true, onSelect: {
+                            TVRelatedCard(video: video, width: Self.cardWidth) {
                                 CrashlyticsLogger.setIntendedVideo(id: video.id, title: video.title)
                                 vm.load(video: video)
-                            })
-                            .frame(width: Self.cardWidth)
+                            }
                         }
                     }
                     .padding(.horizontal, 40)
@@ -550,6 +549,58 @@ private struct TVNativeRelatedView: View {
             }
         }
         .frame(height: TVNativeInfoPanel.height)
+    }
+}
+
+/// A video card for the Related tab. Self-contained on purpose: the info panel's hosting
+/// controllers sit outside the app's SwiftUI tree, so VideoCardView's @Environment services
+/// (AuthService, SettingsStore, ...) are missing there and it traps on first draw.
+private struct TVRelatedCard: View {
+    let video: Video
+    let width: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack(alignment: .bottomTrailing) {
+                    AsyncImage(url: video.thumbnailURL) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.secondary.opacity(0.2)
+                    }
+                    .frame(width: width, height: width * 9 / 16)
+                    .clipped()
+                    if let duration = video.duration, duration > 0 {
+                        Text(Self.format(duration))
+                            .font(.caption2.monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+                            .padding(8)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .hoverEffect(.highlight)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(video.title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                    Text(video.channelTitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(width: width, alignment: .leading)
+            }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private static func format(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
 

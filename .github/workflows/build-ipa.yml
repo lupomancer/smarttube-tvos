@@ -1,0 +1,37 @@
+name: Build unsigned tvOS IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - name: Build for Apple TV (unsigned)
+        run: |
+          xcodebuild build -workspace SmartTube.xcworkspace -scheme "SmartTube tvOS" \
+            -configuration Release -destination "generic/platform=tvOS" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -quiet
+      - name: Package IPA
+        run: |
+          APP=$(ls -d build/Build/Products/Release-appletvos/*.app | head -1)
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          rm -rf out/Payload/*.app/PlugIns out/Payload/*.app/_CodeSignature
+          (cd out && zip -qry ../SmartTube.ipa Payload)
+          ls -lh SmartTube.ipa
+          /usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist" || true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-$(git rev-parse --short HEAD)-${{ github.run_number }}"
+          gh release create "$TAG" SmartTube.ipa --title "$TAG" \
+            --notes "Unsigned tvOS build of $(git rev-parse HEAD). Sign and install with atvloadly."

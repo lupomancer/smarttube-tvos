@@ -32,6 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-$(git rev-parse --short HEAD)-${{ github.run_number }}"
+          # Tag names must sort newest-first: GitHub lists releases by tag name and atvloadly takes the first.
+          TAG="build-$(date -u +%s)-$(git rev-parse --short HEAD)"
           gh release create "$TAG" SmartTube.ipa --title "$TAG" \
             --notes "Unsigned tvOS build of $(git rev-parse HEAD). Sign and install with atvloadly."

@@ -42,8 +42,8 @@ public final class TVHomeFeedViewModel {
     /// How many recently watched videos get a "Because You Watched" row.
     nonisolated static let relatedSourceCount = 1
     /// Popular this week (YouTube has no Trending page any more): each topic is searched,
-    /// sorted by views. Signed out, Recommended starts with these; signed in, they follow
-    /// YouTube's own feed, taking turns with related videos of the recommendations.
+    /// sorted by views. Signed out with no feed, Recommended starts with these; otherwise they are
+    /// only used once related videos of the recommendations run out.
     nonisolated static let trendingTopics = ["music", "gaming", "news", "sports", "comedy", "movies", "science"]
 
     private struct Sources {
@@ -73,8 +73,6 @@ public final class TVHomeFeedViewModel {
     private var usedRelatedSeeds = Set<String>()
     /// The next of `trendingTopics` to fetch.
     private var nextTrendingTopic = 0
-    /// After YouTube's feed: the next fetch is a trending page (else related videos).
-    private var trendingTurn = true
     private var isLoadingMoreRecommended = false
     private var loadTask: Task<Void, Never>?
     private var observerTasks: [Task<Void, Never>] = []
@@ -129,7 +127,6 @@ public final class TVHomeFeedViewModel {
             recommendationsToken = recs.token
             usedRelatedSeeds = []
             nextTrendingTopic = recs.usedTrending ? 1 : 0
-            trendingTurn = true
             sources = next
             recompose()
             isLoading = false
@@ -297,17 +294,17 @@ public final class TVHomeFeedViewModel {
                 recommendationsToken = page.token
                 videos = page.videos
                 source = "feed page"
-            } else if hasTrending, trendingTurn || nextRelatedSeed() == nil {
-                let topic = Self.trendingTopics[nextTrendingTopic]
-                nextTrendingTopic += 1
-                trendingTurn = false
-                videos = await Self.trending(api, topic: topic)
-                source = "trending \(topic)"
             } else if let seed = nextRelatedSeed() {
+                // Related videos of the recommendations come first: they follow the viewer's
+                // taste. Trending (most viewed this week, worldwide) is only a last resort.
                 usedRelatedSeeds.insert(seed.id)
-                trendingTurn = true
                 videos = (try? await api.fetchNextInfo(videoId: seed.id).relatedVideos) ?? []
                 source = "related"
+            } else if hasTrending {
+                let topic = Self.trendingTopics[nextTrendingTopic]
+                nextTrendingTopic += 1
+                videos = await Self.trending(api, topic: topic)
+                source = "trending \(topic)"
             } else {
                 break
             }

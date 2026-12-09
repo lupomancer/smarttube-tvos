@@ -343,6 +343,9 @@ struct TVNativePlayerView: UIViewControllerRepresentable {
 
         private func infoControllers(for state: TVNativePlayerState, vm: PlaybackViewModel) -> [UIViewController] {
             var controllers: [UIViewController] = []
+            let related = UIHostingController(rootView: TVNativeRelatedView(vm: vm))
+            related.title = "Related"
+            controllers.append(related)
             if !state.description.isEmpty {
                 let description = UIHostingController(rootView: TVNativeDescriptionView(text: state.description))
                 description.title = "Description"
@@ -514,6 +517,42 @@ private struct TVNativeDescriptionView: View {
 /// Top-level comments of the current video, loaded when the tab is first shown and paged as
 /// focus nears the end. Each comment takes focus, so swiping moves through them; Select shows
 /// a long comment in full.
+/// Related videos for the playing video, as one horizontal row of cards. Selecting a card
+/// plays it in the same player, like Next Video does with the first one.
+private struct TVNativeRelatedView: View {
+    let vm: PlaybackViewModel
+
+    private static let cardWidth: CGFloat = 360
+
+    var body: some View {
+        Group {
+            if vm.relatedVideos.isEmpty {
+                Text("No related videos")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 40)
+                    .focusable()
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 40) {
+                        ForEach(vm.relatedVideos) { video in
+                            VideoCardView(video: video, compact: true, onSelect: {
+                                CrashlyticsLogger.setIntendedVideo(id: video.id, title: video.title)
+                                vm.load(video: video)
+                            })
+                            .frame(width: Self.cardWidth)
+                        }
+                    }
+                    .padding(.horizontal, 40)
+                    .padding(.vertical, 24)
+                }
+                .focusSection()
+            }
+        }
+        .frame(height: TVNativeInfoPanel.height)
+    }
+}
+
 private struct TVNativeCommentsView: View {
     let vm: PlaybackViewModel
 

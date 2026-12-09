@@ -142,8 +142,8 @@ struct TVHomeFeedViewModelTests {
         #expect(sources() == ["h2"])
     }
 
-    @Test("When YouTube's feed ends, Recommended takes turns between trending and related videos")
-    func recommendedContinuesWithTrendingAndRelated() async {
+    @Test("When YouTube's feed ends, Recommended continues with related videos, not trending")
+    func recommendedContinuesWithRelatedBeforeTrending() async {
         let mock = signedInMock()
         mock.searchResult = VideoGroup(title: "Trending", videos: (1...10).map { video("t\($0)") })
         mock.relatedResults["r-sub"] = (1...10).map { video("more\($0)") }
@@ -154,16 +154,11 @@ struct TVHomeFeedViewModelTests {
         let recommended = { vm.feed.rows.first { $0.kind == .recommended }?.videos.map(\.id) ?? [] }
         let before = recommended()
 
+        // Related videos of the first recommendation (not of watch history) come first.
         vm.loadMoreRecommended()
         await settle { recommended().count > before.count }
-        #expect(Array(recommended().dropFirst(before.count)) == (1...10).map { "t\($0)" })
-
-        // Then related videos of the first recommendation (not of watch history).
-        let afterTrending = recommended()
-        vm.loadMoreRecommended()
-        await settle { recommended().count > afterTrending.count }
-        #expect(Array(recommended().dropFirst(afterTrending.count)) == (1...10).map { "more\($0)" })
-        #expect(mock.calls.contains { $0.method == "search" })
+        #expect(Array(recommended().dropFirst(before.count)).prefix(10) == ArraySlice((1...10).map { "more\($0)" }))
+        #expect(!recommended().contains("t1"))
     }
 
     @Test("A fetch that adds nothing visible doesn't stop paging")
@@ -177,7 +172,7 @@ struct TVHomeFeedViewModelTests {
         await settle { vm.feed.rows.contains { $0.kind == .playlists } }
         let recommended = { vm.feed.rows.first { $0.kind == .recommended }?.videos.map(\.id) ?? [] }
 
-        // Trending (empty), related of r-sub (nothing new), trending again, related of r1.
+        // Related of r-sub (nothing new), then related of r1.
         vm.loadMoreRecommended()
         await settle { recommended().contains("next8") }
 
